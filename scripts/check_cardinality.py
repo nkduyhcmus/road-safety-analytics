@@ -1,127 +1,129 @@
-import pandas as pd
 from pathlib import Path
+import pandas as pd
 
 
-raw_dir = Path(__file__).resolve().parents[1] / "data" / "raw"
+def load_data(raw_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Đọc 3 bảng dữ liệu thô từ thư mục raw_dir."""
+    dtype_map = {"collision_index": "str"}
 
-collisions = pd.read_csv(raw_dir / "dft-road-casualty-statistics-collision-last-5-years.csv", dtype={"collision_index": "str"})
-vehicles = pd.read_csv(raw_dir / "dft-road-casualty-statistics-vehicle-last-5-years.csv", dtype={"collision_index": "str"})
-casualties = pd.read_csv(raw_dir / "dft-road-casualty-statistics-casualty-last-5-years.csv", dtype={"collision_index": "str"})
-
-# Kiểm tra
-## Kiểm tra trùng khóa chính
-print("Kiểm tra trùng bản ghi")
-print("Collisions:")
-print(collisions.duplicated(["collision_index"]).sum())
-
-print("Vehicles:")
-print(vehicles.duplicated(
-    ["collision_index", "vehicle_reference"]
-).sum())
-
-print("Casualties:")
-print(casualties.duplicated(
-    ["collision_index", "casualty_reference"]
-).sum())
-# Kiểm tra giá trị null
-print("Kiểm tra giá trị null")
-print(collisions[["collision_index"]].isna().sum())
-
-print(vehicles[[
-    "collision_index", "vehicle_reference"
-]].isna().sum())
-
-print(casualties[[
-    "collision_index", "casualty_reference"
-]].isna().sum())
+    collisions = pd.read_csv(
+        raw_dir / "dft-road-casualty-statistics-collision-last-5-years.csv",
+        dtype=dtype_map,
+    )
+    vehicles = pd.read_csv(
+        raw_dir / "dft-road-casualty-statistics-vehicle-last-5-years.csv",
+        dtype=dtype_map,
+    )
+    casualties = pd.read_csv(
+        raw_dir / "dft-road-casualty-statistics-casualty-last-5-years.csv",
+        dtype=dtype_map,
+    )
+    return collisions, vehicles, casualties
 
 
-# Collisions - Vehicles
-## 1. Một bản ghi tai nạn có bao nhiêu phương tiên ?
-print("Collision -> Vehicles")
+def check_primary_keys(
+    collisions: pd.DataFrame,
+    vehicles: pd.DataFrame,
+    casualties: pd.DataFrame,
+) -> None:
+    """Kiểm tra trùng khóa chính và giá trị null."""
+    tables = {
+        "Collisions": (collisions, ["collision_index"]),
+        "Vehicles": (vehicles, ["collision_index", "vehicle_reference"]),
+        "Casualties": (casualties, ["collision_index", "casualty_reference"]),
+    }
 
-vehicle_counts = vehicles.groupby(
-    "collision_index"
-).size()
-vehicle_counts = vehicle_counts.reindex(
-    collisions["collision_index"],
-    fill_value=0
-)
+    print("Kiểm tra trùng bản ghi")
+    for name, (df, keys) in tables.items():
+        print(f"{name}: {df.duplicated(keys).sum()}")
 
-print("Min:", vehicle_counts.min())
-print("Max:", vehicle_counts.max())
-print("Zero:", (vehicle_counts == 0).sum())
-
-## 2. Một bản ghi phương tiện nằm trong bao nhiêu vụ tai nạn ?
-print("Vehicles -> Collisions")
-
-matched = vehicles['collision_index'].isin(
-    collisions['collision_index']
-)
-collision_counts = matched.astype(int)
-
-print("Min:", collision_counts.min())
-print("Max:", collision_counts.max())
-print("Zero:", (~matched).sum())
-
-# Collisions - Casualties
-## 3. Một vụ tai nạn có bao nhiêu nạn nhân ?
-print("Collisions -> Casualties")
-
-casualty_counts = casualties.groupby(
-    "collision_index"
-).size()
-casualty_counts = casualty_counts.reindex(
-    collisions["collision_index"],
-    fill_value=0
-)
-
-print("Min:", casualty_counts.min())
-print("Max:", casualty_counts.max())
-print("Zero:", (casualty_counts == 0).sum())
-
-## 4. Một bản ghi nạn nhân nằm trong bao nhiêu vụ tai nạn ?
-print("Casualties -> Collisions")
-
-matched = casualties["collision_index"].isin(
-    collisions["collision_index"]
-)
-casualty_counts = matched.astype(int)
-
-print("Min:", matched.astype(int).min())
-print("Max:", matched.astype(int).max())
-print("Zero:", (~matched).sum())
+    print("\nKiểm tra giá trị null")
+    for name, (df, keys) in tables.items():
+        print(f"{name}:")
+        print(df[keys].isna().sum())
 
 
-# Vehicles - Casualties
-## 5. Một phương tiện liên quan đến bao nhiêu nạn nhân ?
-print("Vehicles -> Casualties")
+def check_relationships(
+    collisions: pd.DataFrame,
+    vehicles: pd.DataFrame,
+    casualties: pd.DataFrame,
+) -> None:
+    """Kiểm tra quan hệ khóa ngoại (cardinality và orphan records) giữa 3 bảng."""
+    keys = ["collision_index", "vehicle_reference"]
 
-keys = ["collision_index", "vehicle_reference"]
-casualty_counts = casualties.groupby(keys).size()
-vehicle_index = pd.MultiIndex.from_frame(vehicles[keys])
-casualty_counts = casualty_counts.reindex(
-    vehicle_index,
-    fill_value=0
-)
+    # 1. Collisions -> Vehicles
+    print("Collision -> Vehicles")
+    vehicle_counts = (
+        vehicles.groupby("collision_index")
+        .size()
+        .reindex(collisions["collision_index"], fill_value=0)
+    )
+    print("Min:", vehicle_counts.min())
+    print("Max:", vehicle_counts.max())
+    print("Zero:", (vehicle_counts == 0).sum())
 
-print("Min:", casualty_counts.min())
-print("Max:", casualty_counts.max())
-print("Zero:", (casualty_counts == 0).sum())
+    # 2. Vehicles -> Collisions
+    print("\nVehicles -> Collisions")
+    matched = vehicles["collision_index"].isin(collisions["collision_index"])
+    collision_counts = matched.astype(int)
+    print("Min:", collision_counts.min())
+    print("Max:", collision_counts.max())
+    print("Zero:", (~matched).sum())
 
-## 6. Một bản ghi nạn nhân dính đến bao nhiêu phương tiện ?
-print("Casulties -> Vehicles")
+    # 3. Collisions -> Casualties
+    print("\nCollisions -> Casualties")
+    casualty_counts = (
+        casualties.groupby("collision_index")
+        .size()
+        .reindex(collisions["collision_index"], fill_value=0)
+    )
+    print("Min:", casualty_counts.min())
+    print("Max:", casualty_counts.max())
+    print("Zero:", (casualty_counts == 0).sum())
 
-keys = ["collision_index", "vehicle_reference"]
-result = casualties.merge(
-    vehicles[keys],
-    on=keys,
-    how="left",
-    indicator=True,
-    validate="many_to_one"
-)
-matched = result["_merge"] == "both"
+    # 4. Casualties -> Collisions
+    print("\nCasualties -> Collisions")
+    matched = casualties["collision_index"].isin(collisions["collision_index"])
+    casualty_counts = matched.astype(int)
+    print("Min:", casualty_counts.min())
+    print("Max:", casualty_counts.max())
+    print("Zero:", (~matched).sum())
 
-print("Min:", matched.astype(int).min())
-print("Max:", matched.astype(int).max())
-print("Zero:", (~matched).sum())
+    # 5. Vehicles -> Casualties
+    print("\nVehicles -> Casualties")
+    vehicle_index = pd.MultiIndex.from_frame(vehicles[keys])
+    casualty_counts = (
+        casualties.groupby(keys)
+        .size()
+        .reindex(vehicle_index, fill_value=0)
+    )
+    print("Min:", casualty_counts.min())
+    print("Max:", casualty_counts.max())
+    print("Zero:", (casualty_counts == 0).sum())
+
+    # 6. Casualties -> Vehicles
+    print("\nCasualties -> Vehicles")
+    result = casualties.merge(
+        vehicles[keys],
+        on=keys,
+        how="left",
+        indicator=True,
+        validate="many_to_one",
+    )
+    matched = result["_merge"] == "both"
+    matched_counts = matched.astype(int)
+    print("Min:", matched_counts.min())
+    print("Max:", matched_counts.max())
+    print("Zero:", (~matched).sum())
+
+
+def main() -> None:
+    raw_dir = Path(__file__).resolve().parents[1] / "data" / "raw"
+    collisions, vehicles, casualties = load_data(raw_dir)
+    check_primary_keys(collisions, vehicles, casualties)
+    print("-" * 30)
+    check_relationships(collisions, vehicles, casualties)
+
+
+if __name__ == "__main__":
+    main()
