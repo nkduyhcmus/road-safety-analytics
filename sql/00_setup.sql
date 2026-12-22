@@ -13,4 +13,4 @@ WHERE NOT EXISTS (
 \c road_safety
 
 -- 3. Create staging schema and tables
-\ir 01_create_staging_schema.sql
+\ir 01_create_staging.sql
