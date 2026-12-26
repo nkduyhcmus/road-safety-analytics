@@ -169,3 +169,10 @@ SELECT
     COUNT(*) FILTER (WHERE matched_vehicles > 1) AS multiple_matches,
     COUNT(*) AS total_casualties
 FROM vehicles_matches;
+
+
+-- Check consistency between collision_year and collision date.
+SELECT collision_index, collision_year, date
+FROM staging.collisions
+WHERE collision_year::INT IS DISTINCT FROM
+      EXTRACT(YEAR FROM TO_DATE(NULLIF(BTRIM(date), ''), 'DD/MM/YYYY'));
